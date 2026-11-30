@@ -40,7 +40,7 @@ Proyecto Final-SmartTaste/
 1. Clona este repositorio y entra a la carpeta del proyecto:
 
    ```bash
-   git clone [https://github.com/tu-usuario/smarttaste.git](https://github.com/tu-usuario/smarttaste.git)
+   git clone [https://github.com/SrMacario27/smarttaste](https://github.com/SrMacario27/smarttaste)
    cd smarttaste
    ```
 
