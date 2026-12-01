@@ -208,7 +208,7 @@ async function generarPropuestas() {
     mostrarToast(error.message, "error");
   } finally {
     btn.disabled = false;
-    textoBtn.textContent = "✨ Generar 3 propuestas con IA";
+    textoBtn.textContent = "✨ Generar propuestas con IA";
     spinner.classList.add("hidden");
   }
 }
