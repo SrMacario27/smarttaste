@@ -206,40 +206,184 @@ app.get("/api/auth/me", requerirAuth, (req, res) => {
 // --- Ruta de Generación de Recetas con Groq ---
 
 let modeloGroqCache = null;
+let modelosDisponiblesCache = [];
 
-async function obtenerModeloGroq() {
-  if (modeloGroqCache) return modeloGroqCache;
+async function obtenerModelosCandidatos() {
+  if (modelosDisponiblesCache.length > 0) return modelosDisponiblesCache;
 
   const resModelos = await fetch("https://api.groq.com/openai/v1/models", {
     headers: { Authorization: `Bearer ${GROQ_API_KEY}` },
   });
 
-  if (!resModelos.ok) return "llama-3.1-8b-instant";
+  if (!resModelos.ok) {
+    throw new Error("No se pudieron consultar los modelos disponibles en Groq.");
+  }
 
   const { data = [] } = await resModelos.json();
-  const ids = data
-    .map((m) => m.id)
-    .filter((id) => !/whisper|guard|tts|orpheus|playai|embed|r1|qwq/i.test(id));
+  const todosLosModelos = data.map((m) => m.id);
+  const candidatos = todosLosModelos.filter(
+    (id) => !/whisper|guard|tts|orpheus|playai|embed/i.test(id)
+  );
 
   const preferencias = [
+    "gpt-oss-120b",
+    "gpt-oss-20b",
     "llama-3.3-70b",
     "llama-4-scout",
     "llama-4-maverick",
     "llama-3.1-8b-instant",
+    "llama",
+    "gemma",
+    "mistral",
+    "allam",
+    "qwen",
   ];
 
+  const ordenados = [];
   for (const pref of preferencias) {
-    const encontrado = ids.find((id) => id.toLowerCase().includes(pref));
-    if (encontrado) {
-      modeloGroqCache = encontrado;
-      console.log("Modelo Groq seleccionado:", modeloGroqCache);
-      return modeloGroqCache;
+    for (const id of candidatos) {
+      if (id.toLowerCase().includes(pref) && !ordenados.includes(id)) {
+        ordenados.push(id);
+      }
+    }
+  }
+  for (const id of candidatos) {
+    if (!ordenados.includes(id)) {
+      ordenados.push(id);
     }
   }
 
-  modeloGroqCache = ids[0] || "llama-3.1-8b-instant";
+  modelosDisponiblesCache = ordenados;
+  return modelosDisponiblesCache;
+}
+
+async function obtenerModeloGroq() {
+  if (modeloGroqCache) return modeloGroqCache;
+  const candidatos = await obtenerModelosCandidatos();
+  if (candidatos.length === 0) {
+    throw new Error("No hay modelos de chat disponibles en la cuenta de Groq.");
+  }
+  modeloGroqCache = candidatos[0];
   console.log("Modelo Groq seleccionado:", modeloGroqCache);
   return modeloGroqCache;
+}
+
+function extraerListaRecetas(texto) {
+  const sinBloques = String(texto || "")
+    .replace(/```json\s*/gi, "")
+    .replace(/```\s*/g, "")
+    .trim();
+
+  const matchJson = sinBloques.match(/\{[\s\S]*\}/) || sinBloques.match(/\[[\s\S]*\]/);
+  if (!matchJson) {
+    throw new Error("La IA no devolvió un JSON válido.");
+  }
+
+  const limpio = matchJson[0].replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]+/g, " ");
+  const parsed = JSON.parse(limpio);
+
+  const lista = Array.isArray(parsed)
+    ? parsed
+    : Array.isArray(parsed.recetas)
+    ? parsed.recetas
+    : Array.isArray(parsed.recipes)
+    ? parsed.recipes
+    : Array.isArray(parsed.platillos)
+    ? parsed.platillos
+    : null;
+
+  if (!lista || lista.length === 0) {
+    throw new Error("Formato de recetas inesperado.");
+  }
+
+  return lista;
+}
+
+function construirPrompts(listaLimpia, tiempo, enfoque, cantidad = 3, excluirTitulos = []) {
+  const notaExclusion =
+    excluirTitulos.length > 0
+      ? `\n10. No repitas ninguno de estos platillos ya generados: ${excluirTitulos.join(", ")}.`
+      : "";
+
+  const promptSistema = `Eres un chef instructor experto en cocina práctica y aprovechamiento de ingredientes.
+Responde ÚNICAMENTE con un objeto JSON válido (sin texto adicional ni bloques markdown) con la propiedad "recetas", que contenga un arreglo de exactamente ${cantidad} ${cantidad === 1 ? "receta distinta" : "recetas distintas"}, realistas y bien explicadas.
+Reglas importantes:
+1. Respeta siempre el enfoque nutricional ("${enfoque}") y el tiempo máximo ("${tiempo}").
+2. Si el enfoque es "Vegetariano" y en la lista del usuario hay carnes, pollo o pescado (incluso si dicen PRIORITARIO), omítelos por completo y prepara ${cantidad === 1 ? "la receta" : "las recetas"} usando únicamente los ingredientes vegetarianos disponibles más básicos de despensa.
+3. Si el enfoque es "Alto en proteínas", prioriza huevos, carnes, legumbres o lácteos disponibles.
+4. Si el enfoque es "Baja en calorías", prioriza cocciones al vapor, a la plancha o salteados ligeros con poca grasa y porciones moderadas.
+5. Si el tiempo es corto (ej. 15 minutos), usa técnicas rápidas (salteados, cortes delgados, tortillas, ingredientes previamente cocidos) para que el tiempo real no supere "${tiempo}".
+6. Calcula cuántas porciones rinde cada receta según los ingredientes disponibles y ponlo en "porciones" (ej. "2 porciones", "3 porciones"), dejando "titulo" solo con el nombre del platillo.
+7. Asigna en "dificultad" uno de estos valores: "Fácil", "Media" o "Difícil".
+8. Procedimientos detallados sin quitar pasos: escribe entre 5 y 6 pasos en "pasos". Cada paso debe ser claro pero completo, indicando qué hacer, el corte o técnica, la intensidad del fuego (bajo, medio o alto), el tiempo aproximado en minutos de ese paso y qué señal visual indica que ya está listo. Evita usar comillas dobles dentro de los textos de los pasos.
+9. En "tip_chef" da un consejo práctico y concreto para mejorar el sabor o la textura.${notaExclusion}
+Cada receta debe seguir exactamente esta estructura:
+{
+  "titulo": "Nombre atractivo del platillo",
+  "descripcion": "Breve descripción apetitosa en 1 o 2 líneas",
+  "tiempo_minutos": 20,
+  "dificultad": "Fácil",
+  "porciones": "2 porciones",
+  "calorias_aprox": 420,
+  "enfoque": "${enfoque}",
+  "ingredientes_usados": ["2 huevos", "1 taza de tomate"],
+  "ingredientes_extra": ["Sal y pimienta al gusto", "1 cda de aceite"],
+  "pasos": [
+    "Paso 1: prepara y corta los ingredientes...",
+    "Paso 2: calienta el sartén a fuego medio durante 2 minutos...",
+    "Paso 3: agrega y cocina...",
+    "Paso 4: sazona, ajusta fuego y cocina...",
+    "Paso 5: sirve y termina..."
+  ],
+  "tip_chef": "Un consejo breve para que quede mejor"
+}`;
+
+  const promptUsuario = `Ingredientes disponibles: ${listaLimpia.join(", ")}.
+Tiempo máximo deseado: ${tiempo}.
+Enfoque nutricional: ${enfoque}.
+Cantidad de recetas requeridas: ${cantidad}.`;
+
+  return { promptSistema, promptUsuario };
+}
+
+async function consultarGroqRecetas(modelo, promptSistema, promptUsuario) {
+  const usaJsonObject = !/gpt-oss/i.test(modelo);
+  const maxTokens = /qwen/i.test(modelo) ? 950 : 3200;
+
+  const cuerpo = {
+    model: modelo,
+    temperature: 0.65,
+    max_tokens: maxTokens,
+    messages: [
+      { role: "system", content: promptSistema },
+      { role: "user", content: promptUsuario },
+    ],
+  };
+
+  if (usaJsonObject) {
+    cuerpo.response_format = { type: "json_object" };
+  }
+
+  const respuestaIA = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${GROQ_API_KEY}`,
+    },
+    body: JSON.stringify(cuerpo),
+  });
+
+  const dataIA = await respuestaIA.json();
+
+  if (!respuestaIA.ok) {
+    const detalle = dataIA?.error?.message || "Error al consultar la API de Groq.";
+    const err = new Error(`Groq: ${detalle}`);
+    err.statusCode = 502;
+    throw err;
+  }
+
+  const textoRespuesta = dataIA.choices?.[0]?.message?.content || "";
+  return extraerListaRecetas(textoRespuesta);
 }
 
 app.post("/api/recetas/generar", requerirAuth, async (req, res) => {
@@ -262,75 +406,80 @@ app.post("/api/recetas/generar", requerirAuth, async (req, res) => {
       return res.status(400).json({ error: "Los ingredientes ingresados no son válidos." });
     }
 
-    const promptSistema = `Eres un chef experto en cocina práctica y aprovechamiento de ingredientes.
-Responde ÚNICAMENTE con un objeto JSON válido (sin texto adicional ni bloques markdown) con la propiedad "recetas", que contenga un arreglo de exactamente 3 recetas distintas y realistas.
-Reglas importantes:
-1. Respeta siempre el enfoque nutricional ("${enfoque}") y el tiempo máximo ("${tiempo}").
-2. Si el enfoque es "Vegetariano" y en la lista del usuario hay carnes, pollo o pescado (incluso si dicen PRIORITARIO), omítelos por completo y prepara las 3 recetas usando únicamente los ingredientes vegetarianos disponibles más básicos de despensa.
-3. Si el enfoque es "Alto en proteínas", prioriza huevos, carnes, legumbres o lácteos disponibles.
-4. Si el tiempo es corto (ej. 15 minutos), usa técnicas rápidas (salteados, cortes delgados, tortillas, ingredientes previamente cocidos) para que el tiempo real no supere "${tiempo}".
-Cada receta debe seguir exactamente esta estructura:
-{
-  "titulo": "Nombre atractivo del platillo",
-  "descripcion": "Breve descripción apetitosa en 1 o 2 líneas",
-  "tiempo_minutos": 20,
-  "dificultad": "Fácil",
-  "calorias_aprox": 420,
-  "enfoque": "${enfoque}",
-  "ingredientes_usados": ["2 huevos", "1 taza de tomate"],
-  "ingredientes_extra": ["Sal y pimienta al gusto", "1 cda de aceite"],
-  "pasos": ["Paso 1 claro...", "Paso 2 claro..."],
-  "tip_chef": "Un consejo breve para que quede mejor"
-}`;
+    const modeloPrincipal = await obtenerModeloGroq();
+    const candidatos = await obtenerModelosCandidatos();
+    const ordenIntento = [modeloPrincipal, ...candidatos.filter((m) => m !== modeloPrincipal)];
 
-    const promptUsuario = `Ingredientes disponibles: ${listaLimpia.join(", ")}.
-Tiempo máximo deseado: ${tiempo}.
-Enfoque nutricional: ${enfoque}.`;
+    let recetasAcumuladas = [];
+    let modeloGanador = modeloPrincipal;
+    let ultimoError = null;
 
-    const modeloActivo = await obtenerModeloGroq();
-
-    const respuestaIA = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${GROQ_API_KEY}`,
-      },
-      body: JSON.stringify({
-        model: modeloActivo,
-        temperature: 0.7,
-        messages: [
-          { role: "system", content: promptSistema },
-          { role: "user", content: promptUsuario },
-        ],
-      }),
-    });
-
-    const dataIA = await respuestaIA.json();
-
-    if (!respuestaIA.ok) {
-      modeloGroqCache = null;
-      const detalle = dataIA?.error?.message || "Error al consultar la API de Groq.";
-      console.error("Error Groq:", detalle);
-      return res.status(502).json({ error: `Groq: ${detalle}` });
+    for (const modelo of ordenIntento) {
+      try {
+        const { promptSistema, promptUsuario } = construirPrompts(
+          listaLimpia,
+          tiempo,
+          enfoque,
+          3,
+          []
+        );
+        const recetas = await consultarGroqRecetas(modelo, promptSistema, promptUsuario);
+        recetasAcumuladas = recetas.slice(0, 3);
+        modeloGanador = modelo;
+        modeloGroqCache = modelo;
+        break;
+      } catch (err) {
+        ultimoError = err;
+        console.warn(`Intento con modelo ${modelo} falló:`, err.message);
+        if (modelo === modeloGroqCache) {
+          modeloGroqCache = null;
+        }
+      }
     }
 
-    const textoRespuesta = dataIA.choices?.[0]?.message?.content || "";
-    const matchJson = textoRespuesta.match(/\{[\s\S]*\}/);
-    if (!matchJson) {
-      throw new Error("La IA no devolvió un JSON válido.");
+    if (recetasAcumuladas.length === 0) {
+      throw ultimoError || new Error("No se pudieron generar las recetas.");
     }
 
-    const parsed = JSON.parse(matchJson[0]);
+    // Completa hasta 3 recetas si el modelo devolvió menos de 3
+    let reintentos = 0;
+    while (recetasAcumuladas.length < 3 && reintentos < 2) {
+      reintentos++;
+      const faltantes = 3 - recetasAcumuladas.length;
+      const titulosExistentes = recetasAcumuladas.map((r) => r.titulo).filter(Boolean);
 
-    if (!Array.isArray(parsed.recetas)) {
-      throw new Error("Formato de recetas inesperado.");
+      try {
+        const { promptSistema, promptUsuario } = construirPrompts(
+          listaLimpia,
+          tiempo,
+          enfoque,
+          faltantes,
+          titulosExistentes
+        );
+        const extra = await consultarGroqRecetas(modeloGanador, promptSistema, promptUsuario);
+        for (const item of extra) {
+          const esDuplicado = recetasAcumuladas.some(
+            (r) => r.titulo?.trim().toLowerCase() === item.titulo?.trim().toLowerCase()
+          );
+          if (!esDuplicado && recetasAcumuladas.length < 3) {
+            recetasAcumuladas.push(item);
+          }
+        }
+      } catch (err) {
+        console.warn("No se pudieron completar recetas faltantes:", err.message);
+        break;
+      }
     }
 
-    res.json({ recetas: parsed.recetas });
+    res.json({ recetas: recetasAcumuladas });
   } catch (error) {
     console.error("Error al generar recetas:", error);
-    res.status(500).json({
-      error: "No se pudieron generar las recetas en este momento. Intenta de nuevo.",
+    const status = error.statusCode || 500;
+    res.status(status).json({
+      error:
+        status === 502
+          ? error.message
+          : "No se pudieron generar las recetas en este momento. Intenta de nuevo.",
     });
   }
 });
