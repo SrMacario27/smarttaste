@@ -234,7 +234,8 @@ function renderPropuestas() {
 
         <div class="recipe-meta">
           <span class="meta-pill">⏱ ${escapeHTML(rec.tiempo_minutos)} min</span>
-          <span class="meta-pill">📊 ${escapeHTML(rec.dificultad)}</span>
+          <span class="meta-pill">📊 ${escapeHTML(rec.dificultad || "Fácil")}</span>
+          ${rec.porciones ? `<span class="meta-pill">🍽️ ${escapeHTML(rec.porciones)}</span>` : ""}
           <span class="meta-pill">🔥 ~${escapeHTML(rec.calorias_aprox)} kcal</span>
           <span class="meta-pill">🥗 ${escapeHTML(rec.enfoque)}</span>
         </div>
@@ -282,7 +283,11 @@ function actualizarListaFaltantes() {
   state.faltantes = [...unicos];
 
   if (state.faltantes.length === 0) {
-    listaEl.innerHTML = `<li class="muted small">Genera recetas para ver si te falta algún complemento.</li>`;
+    listaEl.innerHTML = `
+      <li class="empty-state">
+        <span class="empty-emoji" aria-hidden="true">🥕</span>
+        <span>Aquí aparecerán los ingredientes que hacen falta para preparar las recetas generadas.</span>
+      </li>`;
     return;
   }
 
@@ -338,7 +343,11 @@ function renderGuardadas() {
   contador.textContent = state.guardadas.length;
 
   if (state.guardadas.length === 0) {
-    contenedor.innerHTML = `<p class="muted small">Todavía no has guardado ninguna receta.</p>`;
+    contenedor.innerHTML = `
+      <div class="empty-state">
+        <span class="empty-emoji" aria-hidden="true">🌿</span>
+        <span>Todavía no has guardado ninguna receta.</span>
+      </div>`;
     return;
   }
 
@@ -364,20 +373,21 @@ function abrirModalReceta(rec) {
   const contenido = document.getElementById("modal-contenido");
 
   contenido.innerHTML = `
-    <h2 style="color: var(--primary); margin-bottom: 6px; padding-right: 30px;">${escapeHTML(rec.titulo)}</h2>
+    <h2 style="color: var(--dark-green); margin-bottom: 6px; padding-right: 30px;">${escapeHTML(rec.titulo)}</h2>
     <p class="muted" style="margin-bottom: 12px;">${escapeHTML(rec.descripcion)}</p>
     <div class="recipe-meta">
       <span class="meta-pill">⏱ ${escapeHTML(rec.tiempo_minutos)} min</span>
-      <span class="meta-pill">📊 ${escapeHTML(rec.dificultad)}</span>
+      <span class="meta-pill">📊 ${escapeHTML(rec.dificultad || "Fácil")}</span>
+      ${rec.porciones ? `<span class="meta-pill">🍽️ ${escapeHTML(rec.porciones)}</span>` : ""}
       <span class="meta-pill">🔥 ~${escapeHTML(rec.calorias_aprox)} kcal</span>
     </div>
-    <h4 style="margin-top: 14px;">Ingredientes</h4>
+    <h4 style="margin-top: 14px; color: var(--dark-green);">Ingredientes</h4>
     <ul style="padding-left: 20px; margin: 8px 0;">
       ${[...(rec.ingredientes_usados || []), ...(rec.ingredientes_extra || [])]
         .map((i) => `<li>${escapeHTML(i)}</li>`)
         .join("")}
     </ul>
-    <h4 style="margin-top: 14px;">Preparación</h4>
+    <h4 style="margin-top: 14px; color: var(--dark-green);">Preparación</h4>
     <ol class="recipe-steps">
       ${(rec.pasos || []).map((p) => `<li>${escapeHTML(p)}</li>`).join("")}
     </ol>
