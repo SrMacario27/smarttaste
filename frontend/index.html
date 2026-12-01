@@ -3,193 +3,221 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SmartTaste · Cocina inteligente y cero desperdicio</title>
+  <title>SmartTaste · Planificador Inteligente</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <!-- Notificaciones flotantes -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <!-- VISTA 1: CONTROL DE ACCESO (LOG IN / REGISTRO) -->
+  <!-- Vista de Autenticación -->
   <section id="auth-view" class="auth-wrapper">
     <div class="auth-card">
-      <div class="auth-brand">
-        <div class="brand-badge">🥗 SmartTaste AI</div>
-        <h1>Aprovecha lo que tienes en casa</h1>
-        <p>Genera recetas personalizadas con IA según tus ingredientes, tiempo disponible y objetivos nutricionales.</p>
+      <div class="auth-header">
+        <div class="brand-badge">🌿 SmartTaste · Cocina Inteligente</div>
+        <h1>SmartTaste</h1>
+        <p class="muted">Planifica mejor. Cocina inteligente. Desperdicia menos.</p>
       </div>
 
       <div class="auth-tabs" role="tablist">
-        <button id="tab-login" class="auth-tab active" type="button">Iniciar sesión</button>
-        <button id="tab-register" class="auth-tab" type="button">Crear cuenta</button>
+        <button id="tab-login" type="button" class="tab-btn active" role="tab">Iniciar sesión</button>
+        <button id="tab-register" type="button" class="tab-btn" role="tab">Crear cuenta</button>
       </div>
 
-      <div id="auth-error" class="alert-box hidden"></div>
-
-      <!-- Formulario de Login -->
-      <form id="form-login" class="auth-form">
-        <div class="field-group">
-          <label for="login-usuario">Usuario</label>
-          <input id="login-usuario" type="text" placeholder="Ej. demo" autocomplete="username" required />
-        </div>
-        <div class="field-group">
-          <label for="login-password">Contraseña</label>
-          <input id="login-password" type="password" placeholder="••••" autocomplete="current-password" required />
-        </div>
-        <button type="submit" class="btn btn-primary btn-block">Entrar a SmartTaste</button>
-        <button id="btn-demo-fill" type="button" class="btn btn-ghost btn-block">
-          Usar cuenta demo rápida (demo / 1234)
-        </button>
+      <form id="form-login" class="form-stack">
+        <label>
+          Usuario
+          <input id="login-usuario" type="text" placeholder="Ej. demo" required autocomplete="username" />
+        </label>
+        <label>
+          Contraseña
+          <input id="login-password" type="password" placeholder="••••••••" required autocomplete="current-password" />
+        </label>
+        <button type="submit" class="btn btn-primary btn-lg">Entrar a mi cocina</button>
       </form>
 
-      <!-- Formulario de Registro -->
-      <form id="form-register" class="auth-form hidden">
-        <div class="field-group">
-          <label for="reg-nombre">Nombre completo</label>
-          <input id="reg-nombre" type="text" placeholder="Ej. Carlos Osuna" required />
-        </div>
-        <div class="field-group">
-          <label for="reg-usuario">Nombre de usuario</label>
-          <input id="reg-usuario" type="text" placeholder="Mínimo 3 caracteres" autocomplete="username" required />
-        </div>
-        <div class="field-group">
-          <label for="reg-password">Contraseña</label>
-          <input id="reg-password" type="password" placeholder="Mínimo 4 caracteres" autocomplete="new-password" required />
-        </div>
-        <button type="submit" class="btn btn-primary btn-block">Registrarme y entrar</button>
+      <form id="form-register" class="form-stack hidden">
+        <label>
+          Nombre
+          <input id="reg-nombre" type="text" placeholder="Tu nombre" required />
+        </label>
+        <label>
+          Usuario
+          <input id="reg-usuario" type="text" placeholder="Elige un usuario" required autocomplete="username" />
+        </label>
+        <label>
+          Contraseña
+          <input id="reg-password" type="password" placeholder="Mínimo 4 caracteres" required autocomplete="new-password" />
+        </label>
+        <button type="submit" class="btn btn-primary btn-lg">Registrarme</button>
       </form>
+
+      <p id="auth-error" class="error-msg hidden"></p>
+
+      <button id="btn-demo-fill" type="button" class="btn-link">
+        Usar cuenta demo (demo / 1234)
+      </button>
     </div>
   </section>
 
-  <!-- VISTA 2: APLICACIÓN PRINCIPAL -->
-  <div id="app-view" class="app-shell hidden">
+  <!-- Vista Principal de la Aplicación -->
+  <section id="app-view" class="hidden">
     <header class="topbar">
-      <div class="topbar-inner">
-        <div class="topbar-brand">
-          <span class="logo-icon">🌿</span>
-          <div>
-            <span class="logo-text">SmartTaste</span>
-            <span class="logo-sub">Planificador inteligente · Cero desperdicio</span>
-          </div>
+      <div class="topbar-left">
+        <div class="logo-icon" aria-hidden="true">🌿</div>
+        <div>
+          <h2>SmartTaste</h2>
+          <p class="topbar-subtitle">Planifica mejor. Cocina inteligente. Desperdicia menos.</p>
         </div>
-        <div class="topbar-user">
-          <span id="user-greeting" class="user-pill">Hola, Chef</span>
-          <button id="btn-logout" type="button" class="btn btn-outline btn-sm">Cerrar sesión</button>
-        </div>
+      </div>
+
+      <div class="topbar-right">
+        <span id="user-greeting" class="user-pill">👨‍🍳 Chef Demo</span>
+        <button id="btn-logout" type="button" class="btn btn-ghost btn-sm">Cerrar sesión</button>
       </div>
     </header>
 
-    <main class="main-grid">
-      <!-- COLUMNA IZQUIERDA: INVENTARIO Y PROPUESTAS -->
-      <div class="primary-column">
-        <section class="card">
-          <div class="card-header">
-            <div>
-              <h2>1. Tu inventario disponible</h2>
-              <p class="muted">Añade lo que tienes en el refri o alacena. Marca como <strong>Prioritario</strong> lo que esté por caducar.</p>
-            </div>
-            <div style="display: flex; align-items: center; gap: 8px;">
-              <button id="btn-ejemplo-ing" type="button" class="btn btn-ghost btn-sm">Cargar ejemplo</button>
-              <span id="contador-ingredientes" class="badge">0 ingredientes</span>
-            </div>
-          </div>
-
-          <form id="form-ingrediente" class="add-row">
-            <input
-              id="input-ingrediente"
-              type="text"
-              placeholder="Ej. pechuga de pollo, arroz, tomate, espinaca..."
-              maxlength="40"
-              autocomplete="off"
-            />
-            <button type="submit" class="btn btn-secondary">Añadir</button>
-          </form>
-
-          <div id="lista-ingredientes" class="chips-area"></div>
-
-          <div class="controls-row">
-            <div class="field-group">
-              <label for="select-enfoque">Enfoque nutricional</label>
-              <select id="select-enfoque">
-                <option value="Equilibrado">Equilibrado</option>
-                <option value="Alto en proteína">Alto en proteína</option>
-                <option value="Bajo en calorías">Bajo en calorías</option>
-                <option value="Vegetariano">Vegetariano</option>
-                <option value="Económico y rendidor">Económico y rendidor</option>
-              </select>
+    <main class="container">
+      <div class="grid-layout">
+        <!-- Columna izquierda: Inventario, preferencias y generación -->
+        <div class="main-column">
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title-group">
+                <span class="section-icon" aria-hidden="true">🥗</span>
+                <div>
+                  <h3>1. Tu inventario disponible</h3>
+                  <p class="muted">Añade lo que tienes en el refri o alacena. Marca como <strong>Prioritario</strong> lo que esté por caducar.</p>
+                </div>
+              </div>
+              <div class="card-header-actions">
+                <span id="contador-ingredientes" class="count-pill">0 ingredientes</span>
+                <button id="btn-ejemplo-ing" type="button" class="btn btn-secondary btn-sm">Cargar ejemplo</button>
+              </div>
             </div>
 
-            <div class="field-group">
-              <label for="select-tiempo">Tiempo máximo</label>
-              <select id="select-tiempo">
-                <option value="15 minutos">15 minutos (Express)</option>
-                <option value="30 minutos" selected>30 minutos</option>
-                <option value="45 minutos">45 minutos</option>
-                <option value="60 minutos">60 minutos</option>
-              </select>
+            <form id="form-ingrediente" class="input-row">
+              <input
+                id="input-ingrediente"
+                type="text"
+                placeholder="Ej. pechuga de pollo, arroz, tomate, espinaca..."
+                autocomplete="off"
+              />
+              <button type="submit" class="btn btn-secondary">＋ Añadir</button>
+            </form>
+
+            <div id="lista-ingredientes" class="tags-container">
+              <span class="muted small">No has añadido ingredientes todavía.</span>
+            </div>
+
+            <div class="filters-row">
+              <label class="select-field">
+                <span class="field-label">
+                  <span class="field-icon" aria-hidden="true">🥑</span>
+                  <span>Enfoque nutricional</span>
+                </span>
+                <select id="select-enfoque">
+                  <option value="Equilibrado">Equilibrado</option>
+                  <option value="Alto en proteínas">Alto en proteínas</option>
+                  <option value="Baja en calorías">Baja en calorías</option>
+                  <option value="Vegetariano">Vegetariano</option>
+                </select>
+              </label>
+
+              <label class="select-field">
+                <span class="field-label">
+                  <span class="field-icon" aria-hidden="true">⏱️</span>
+                  <span>Tiempo máximo</span>
+                </span>
+                <select id="select-tiempo">
+                  <option value="15 minutos">15 minutos</option>
+                  <option value="30 minutos" selected>30 minutos</option>
+                  <option value="45 minutos">45 minutos</option>
+                  <option value="60 minutos">60 minutos</option>
+                </select>
+              </label>
+            </div>
+
+            <button id="btn-generar" type="button" class="btn btn-primary btn-lg generate-btn">
+              <span id="btn-generar-spinner" class="spinner hidden" aria-hidden="true"></span>
+              <span id="btn-generar-texto">✨ Generar propuestas con IA</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Columna derecha: Lista de faltantes y Recetas guardadas -->
+        <aside class="side-column">
+          <div class="card side-card">
+            <div class="card-header compact">
+              <div class="card-title-group">
+                <span class="section-icon soft-cream" aria-hidden="true">🧺</span>
+                <div>
+                  <h3>Lista de faltantes</h3>
+                  <p class="muted small">Ingredientes que hacen falta para preparar las recetas generadas</p>
+                </div>
+              </div>
+              <button id="btn-copiar-faltantes" type="button" class="btn btn-ghost btn-sm">Copiar</button>
+            </div>
+
+            <ul id="lista-faltantes" class="shopping-list">
+              <li class="empty-state">
+                <span class="empty-emoji" aria-hidden="true">🥕</span>
+                <span>Aquí aparecerán los ingredientes que hacen falta para preparar las recetas generadas.</span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="card side-card">
+            <div class="card-header compact">
+              <div class="card-title-group">
+                <span class="section-icon soft-mint" aria-hidden="true">📖</span>
+                <div>
+                  <h3>Recetas guardadas</h3>
+                  <p class="muted small">Tu recetario personal</p>
+                </div>
+              </div>
+              <span id="contador-guardadas" class="badge">0</span>
+            </div>
+
+            <div id="lista-guardadas" class="saved-list">
+              <div class="empty-state">
+                <span class="empty-emoji" aria-hidden="true">🌿</span>
+                <span>Todavía no has guardado ninguna receta.</span>
+              </div>
             </div>
           </div>
-
-          <button id="btn-generar" type="button" class="btn btn-primary btn-lg btn-block">
-            <span id="btn-generar-texto">✨ Generar 3 propuestas con IA</span>
-            <span id="btn-generar-spinner" class="spinner hidden"></span>
-          </button>
-        </section>
-
-        <!-- RESULTADOS DE IA -->
-        <section class="results-section">
-          <div class="section-title-row">
-            <h2>2. Propuestas personalizadas</h2>
-            <span id="contador-propuestas" class="muted">Listo para cocinar</span>
-          </div>
-
-          <div id="estado-generacion" class="empty-state card">
-            <div class="empty-icon">🍳</div>
-            <h3>Aún no has generado recetas</h3>
-            <p>Agrega tus ingredientes arriba y presiona <strong>Generar 3 propuestas con IA</strong> para recibir opciones listas para preparar.</p>
-          </div>
-
-          <div id="grid-propuestas" class="recipes-grid"></div>
-        </section>
+        </aside>
       </div>
 
-      <!-- COLUMNA DERECHA: FALTANTES Y RECETARIO GUARDADO -->
-      <aside class="sidebar-column">
-        <section class="card">
-          <div class="card-header">
+      <!-- Parte inferior: Propuestas personalizadas -->
+      <section class="results-section">
+        <div class="section-header">
+          <div class="card-title-group">
+            <span class="section-icon" aria-hidden="true">🍽️</span>
             <div>
-              <h3>🛒 Lista de faltantes</h3>
-              <p class="muted small">Extras sugeridos en tus propuestas</p>
+              <h3>2. Propuestas personalizadas</h3>
+              <p class="muted small">Tres opciones adaptadas a tus ingredientes, enfoque y tiempo</p>
             </div>
-            <button id="btn-copiar-faltantes" type="button" class="btn btn-outline btn-sm">Copiar</button>
           </div>
-          <ul id="lista-faltantes" class="missing-list">
-            <li class="muted small">Genera recetas para ver si te falta algún complemento.</li>
-          </ul>
-        </section>
+          <span id="contador-propuestas" class="status-pill">Listo para cocinar</span>
+        </div>
 
-        <section class="card">
-          <div class="card-header">
-            <div>
-              <h3>🔖 Recetas guardadas</h3>
-              <p class="muted small">Tu recetario personal</p>
-            </div>
-            <span id="contador-guardadas" class="badge">0</span>
-          </div>
-          <div id="lista-guardadas" class="saved-list">
-            <p class="muted small">Todavía no has guardado ninguna receta.</p>
-          </div>
-        </section>
-      </aside>
+        <div id="estado-generacion" class="card empty-showcase">
+          <span class="empty-emoji large" aria-hidden="true">🌱</span>
+          <h4>Tu cocina está lista</h4>
+          <p class="muted">Agrega ingredientes en tu inventario y pulsa <strong>Generar 3 propuestas con IA</strong> para ver las recetas.</p>
+        </div>
+
+        <div id="grid-propuestas" class="recipes-grid"></div>
+      </section>
     </main>
-  </div>
+  </section>
 
-  <!-- MODAL PARA VER RECETA COMPLETA -->
-  <div id="modal-receta" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div class="modal-box">
+  <!-- Modal de Receta Guardada -->
+  <div id="modal-receta" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
       <button id="btn-cerrar-modal" type="button" class="modal-close" aria-label="Cerrar">✕</button>
       <div id="modal-contenido"></div>
     </div>
