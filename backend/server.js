@@ -268,6 +268,110 @@ async function obtenerModeloGroq() {
   return modeloGroqCache;
 }
 
+function repararJsonBasico(raw) {
+  let texto = raw.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]+/g, " ");
+
+  // Escapa comillas dobles internas dentro de strings analizando carácter por carácter
+  let resultado = "";
+  let enString = false;
+  let escapado = false;
+
+  for (let i = 0; i < texto.length; i++) {
+    const ch = texto[i];
+
+    if (escapado) {
+      resultado += ch;
+      escapado = false;
+      continue;
+    }
+
+    if (ch === "\\") {
+      resultado += ch;
+      escapado = true;
+      continue;
+    }
+
+    if (ch === '"') {
+      if (!enString) {
+        enString = true;
+        resultado += ch;
+      } else {
+        // Mira el siguiente carácter no vacío para saber si cierra el string o es una comilla interna
+        let j = i + 1;
+        while (j < texto.length && /\s/.test(texto[j])) j++;
+        const siguiente = texto[j] || "";
+
+        if (
+          siguiente === ":" ||
+          siguiente === "," ||
+          siguiente === "]" ||
+          siguiente === "}" ||
+          siguiente === ""
+        ) {
+          enString = false;
+          resultado += ch;
+        } else {
+          resultado += '\\"';
+        }
+      }
+      continue;
+    }
+
+    if (ch === "\n" || ch === "\r") {
+      resultado += enString ? " " : "\n";
+      continue;
+    }
+
+    resultado += ch;
+  }
+
+  // Si quedó un string abierto al final, ciérralo
+  if (enString) {
+    resultado += '"';
+  }
+
+  // Elimina comas finales antes de } o ]
+  resultado = resultado.replace(/,\s*([}\]])/g, "$1");
+
+  // Balancea corchetes y llaves si la respuesta quedó truncada
+  let llaves = 0;
+  let corchetes = 0;
+  let dentro = false;
+  let esc = false;
+
+  for (let i = 0; i < resultado.length; i++) {
+    const c = resultado[i];
+    if (esc) {
+      esc = false;
+      continue;
+    }
+    if (c === "\\") {
+      esc = true;
+      continue;
+    }
+    if (c === '"') {
+      dentro = !dentro;
+      continue;
+    }
+    if (dentro) continue;
+    if (c === "{") llaves++;
+    else if (c === "}") llaves--;
+    else if (c === "[") corchetes++;
+    else if (c === "]") corchetes--;
+  }
+
+  while (corchetes > 0) {
+    resultado += "]";
+    corchetes--;
+  }
+  while (llaves > 0) {
+    resultado += "}";
+    llaves--;
+  }
+
+  return resultado;
+}
+
 function extraerListaRecetas(texto) {
   const sinBloques = String(texto || "")
     .replace(/```json\s*/gi, "")
@@ -275,12 +379,14 @@ function extraerListaRecetas(texto) {
     .trim();
 
   const matchJson = sinBloques.match(/\{[\s\S]*\}/) || sinBloques.match(/\[[\s\S]*\]/);
-  if (!matchJson) {
-    throw new Error("La IA no devolvió un JSON válido.");
-  }
+  const baseTexto = matchJson ? matchJson[0] : sinBloques;
 
-  const limpio = matchJson[0].replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]+/g, " ");
-  const parsed = JSON.parse(limpio);
+  let parsed;
+  try {
+    parsed = JSON.parse(baseTexto.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]+/g, " "));
+  } catch {
+    parsed = JSON.parse(repararJsonBasico(baseTexto));
+  }
 
   const lista = Array.isArray(parsed)
     ? parsed
@@ -292,11 +398,20 @@ function extraerListaRecetas(texto) {
     ? parsed.platillos
     : null;
 
-  if (!lista || lista.length === 0) {
+  if (!Array.isArray(lista) || lista.length === 0) {
     throw new Error("Formato de recetas inesperado.");
   }
 
-  return lista;
+  // Conserva solo recetas con título y pasos válidos
+  const recetasValidas = lista.filter(
+    (r) => r && typeof r === "object" && r.titulo && Array.isArray(r.pasos) && r.pasos.length > 0
+  );
+
+  if (recetasValidas.length === 0) {
+    throw new Error("Formato de recetas inesperado.");
+  }
+
+  return recetasValidas;
 }
 
 function construirPrompts(listaLimpia, tiempo, enfoque, cantidad = 3, excluirTitulos = []) {
@@ -315,7 +430,7 @@ Reglas importantes:
 5. Si el tiempo es corto (ej. 15 minutos), usa técnicas rápidas (salteados, cortes delgados, tortillas, ingredientes previamente cocidos) para que el tiempo real no supere "${tiempo}".
 6. Calcula cuántas porciones rinde cada receta según los ingredientes disponibles y ponlo en "porciones" (ej. "2 porciones", "3 porciones"), dejando "titulo" solo con el nombre del platillo.
 7. Asigna en "dificultad" uno de estos valores: "Fácil", "Media" o "Difícil".
-8. Procedimientos detallados sin quitar pasos: escribe entre 5 y 6 pasos en "pasos". Cada paso debe ser claro pero completo, indicando qué hacer, el corte o técnica, la intensidad del fuego (bajo, medio o alto), el tiempo aproximado en minutos de ese paso y qué señal visual indica que ya está listo. Evita usar comillas dobles dentro de los textos de los pasos.
+8. Procedimientos detallados sin quitar pasos: escribe exactamente 5 pasos en "pasos". Cada paso debe ser claro pero completo, indicando qué hacer, el corte o técnica, la intensidad del fuego (bajo, medio o alto), el tiempo aproximado en minutos de ese paso y qué señal visual indica que ya está listo. No uses comillas dobles dentro de los textos.
 9. En "tip_chef" da un consejo práctico y concreto para mejorar el sabor o la textura.${notaExclusion}
 Cada receta debe seguir exactamente esta estructura:
 {
@@ -348,11 +463,11 @@ Cantidad de recetas requeridas: ${cantidad}.`;
 
 async function consultarGroqRecetas(modelo, promptSistema, promptUsuario) {
   const usaJsonObject = !/gpt-oss/i.test(modelo);
-  const maxTokens = /qwen/i.test(modelo) ? 950 : 3200;
+  const maxTokens = /qwen/i.test(modelo) ? 900 : 2400;
 
   const cuerpo = {
     model: modelo,
-    temperature: 0.65,
+    temperature: 0.6,
     max_tokens: maxTokens,
     messages: [
       { role: "system", content: promptSistema },
@@ -441,10 +556,8 @@ app.post("/api/recetas/generar", requerirAuth, async (req, res) => {
       throw ultimoError || new Error("No se pudieron generar las recetas.");
     }
 
-    // Completa hasta 3 recetas si el modelo devolvió menos de 3
-    let reintentos = 0;
-    while (recetasAcumuladas.length < 3 && reintentos < 2) {
-      reintentos++;
+    // Completa hasta 3 recetas usando el mismo modelo ganador (evitando qwen por su tope OTPM)
+    if (!/qwen/i.test(modeloGanador) && recetasAcumuladas.length < 3) {
       const faltantes = 3 - recetasAcumuladas.length;
       const titulosExistentes = recetasAcumuladas.map((r) => r.titulo).filter(Boolean);
 
@@ -467,7 +580,6 @@ app.post("/api/recetas/generar", requerirAuth, async (req, res) => {
         }
       } catch (err) {
         console.warn("No se pudieron completar recetas faltantes:", err.message);
-        break;
       }
     }
 
