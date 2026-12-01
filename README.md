@@ -87,16 +87,16 @@ Proyecto Final-SmartTaste/
 
 ### Pantalla de inicio
 
-![Inicio](screenshots/inicio.png)
+![Inicio](screenshots/inicio1.png)
 
 ### Pantalla de inicio de sesión
 
-![Inicio de sesión](screenshots/login.png)
+![Inicio de sesión](screenshots/login2.png)
 
 ### Inventario con ejemplo cargado
 
-![Inventario](screenshots/recetas-ejemplo.png)
+![Inventario](screenshots/recetas-ejemplo3.png)
 
 ### Propuestas generadas por la IA
 
-![Recetas generadas](screenshots/recetas-generadas.png)
+![Recetas generadas](screenshots/recetas-generadas4.png)
