@@ -6,7 +6,7 @@ Aplicación web para aprovechar los ingredientes que tienes en casa y generar re
 
 - Registro e inicio de sesión de usuarios con contraseñas encriptadas (SHA-256) y validación por token.
 - Gestión de inventario de ingredientes con opción para marcar cuáles son prioritarios.
-- Generación de 3 recetas mediante la API de Groq con ingredientes usados, faltantes, calorías aproximadas, tiempo y pasos de preparación.
+- Generación de recetas mediante la API de Groq con ingredientes usados, faltantes, calorías aproximadas, tiempo y pasos de preparación.
 - Lista automática de ingredientes faltantes con opción para copiarla al portapapeles.
 - Recetario personal para guardar, revisar y eliminar recetas por cuenta.
 
